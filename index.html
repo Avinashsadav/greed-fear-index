@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Fear & Greed Index — Dashboard</title>
+  <style>
+    :root{
+      --bg:#071025; --card:#061426; --muted:#98a3b3; --accent:#2db6a3;
+      --good:#16a34a; --bad:#ef4444; --neutral:#94a3b8;
+      color-scheme: dark;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,Helvetica,Arial;
+      background:linear-gradient(180deg,#041022 0%, #071427 100%); color:#e6eef8;
+      min-height:100vh; display:flex; align-items:center; justify-content:center; padding:28px;
+    }
+    .wrap{width:min(1100px,96vw)}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+    h1{font-size:18px;margin:0}
+    .sub{color:var(--muted);font-size:13px}
+    .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+    .card{background:linear-gradient(180deg,var(--card),#041225);padding:14px;border-radius:12px;border:1px solid rgba(255,255,255,0.03)}
+    .big{grid-column:span 6}
+    .wide{grid-column:span 12}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    button{background:var(--accent);border:0;padding:8px 12px;border-radius:8px;color:#042;cursor:pointer;font-weight:600}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted);font-weight:600}
+    .badge{display:inline-block;padding:6px 10px;border-radius:999px;font-weight:700}
+    .fear{background:#063a57;color:#9be3ff}
+    .neutral{background:#2c3a46;color:#dbe8f6}
+    .greed{background:#11402b;color:#a7f3d0}
+    .stat{font-size:28px;font-weight:700}
+    .muted{color:var(--muted);font-size:13px}
+    .listGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+    .entry{background:rgba(255,255,255,0.03);padding:8px;border-radius:6px;font-size:14px}
+    canvas{width:100%;height:240px;border-radius:6px;background:linear-gradient(180deg,#021021,#041427);display:block}
+    footer{color:var(--muted);font-size:13px;margin-top:12px;text-align:center}
+    @media (max-width:880px){
+      .big{grid-column:span 12}
+      .listGrid{grid-template-columns:repeat(2,1fr)}
+    }
+    @media (max-width:520px){
+      .listGrid{grid-template-columns:1fr}
+    }
+    /* Yearly High/Low styles */
+    .highlow{
+      display:flex;
+      gap:16px;
+      margin-top:14px;
+    }
+    .hl{
+      flex:1;
+      padding:10px 12px;
+      border-radius:8px;
+      font-weight:700;
+    }
+    .hl .label{
+      font-size:13px;
+      color:var(--muted);
+      margin-bottom:4px;
+    }
+    .hl .val{
+      font-size:16px;
+    }
+    .hl.high{
+      background:rgba(22,163,74,0.1);
+      border:1px solid rgba(22,163,74,0.3);
+      color:#4ade80;
+    }
+    .hl.low{
+      background:rgba(239,68,68,0.1);
+      border:1px solid rgba(239,68,68,0.3);
+      color:#f87171;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Crypto Fear & Greed — Dashboard</h1>
+        <div class="sub">Data source: <strong>alternative.me</strong></div>
+      </div>
+      <div class="controls">
+        <label class="muted">Range:
+          <select id="rangeSelect" style="margin-left:6px;padding:6px;border-radius:8px;background:transparent;color:inherit;border:1px solid rgba(255,255,255,0.03)">
+            <option value="7">Last 7 days</option>
+            <option value="30">Last 30 days</option>
+            <option value="90">Last 90 days</option>
+            <option value="365" selected>Last 365 days</option>
+          </select>
+        </label>
+        <button id="refreshBtn" class="ghost">Refresh</button>
+      </div>
+    </header>
+
+    <div class="grid" style="grid-auto-rows:minmax(80px,auto)">
+      <!-- Current index -->
+      <div class="card big">
+        <div>
+          <div class="muted">Latest index</div>
+          <div style="display:flex;align-items:center;gap:12px;margin-top:6px">
+            <div class="stat" id="valueDisplay">—</div>
+            <div id="classBadge" class="badge neutral">—</div>
+            <div class="muted" id="tsDisplay">—</div>
+          </div>
+          <div class="muted" id="updateCountdown" style="margin-top:10px">Next update in: —</div>
+
+          <!-- Yearly High/Low styled -->
+          <div class="highlow">
+            <div class="hl high">
+              <div class="label">Yearly High</div>
+              <div class="val" id="yearHigh">—</div>
+            </div>
+            <div class="hl low">
+              <div class="label">Yearly Low</div>
+              <div class="val" id="yearLow">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Trend chart -->
+      <div class="card big">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div class="muted">Trend chart</div>
+          <div class="muted" id="chartRangeLabel">—</div>
+        </div>
+        <canvas id="trendChart" width="800" height="240"></canvas>
+      </div>
+
+      <!-- Last entries -->
+      <div class="card wide">
+        <div class="muted" style="margin-bottom:8px">Last entries</div>
+        <div id="lastList" class="listGrid">—</div>
+      </div>
+    </div>
+
+    <footer>
+      Built with <code>Alternative.me</code> FNG API · <span id="lastFetched">Last fetched: —</span>
+    </footer>
+  </div>
+
+<script>
+  const API_BASE = 'https://api.alternative.me/fng/';
+  const valueDisplay = document.getElementById('valueDisplay');
+  const classBadge = document.getElementById('classBadge');
+  const tsDisplay = document.getElementById('tsDisplay');
+  const updateCountdown = document.getElementById('updateCountdown');
+  const lastList = document.getElementById('lastList');
+  const lastFetched = document.getElementById('lastFetched');
+  const yearHighEl = document.getElementById('yearHigh');
+  const yearLowEl = document.getElementById('yearLow');
+  const chartRangeLabel = document.getElementById('chartRangeLabel');
+  const refreshBtn = document.getElementById('refreshBtn');
+  const rangeSelect = document.getElementById('rangeSelect');
+  const canvas = document.getElementById('trendChart');
+  const ctx = canvas.getContext('2d');
+
+  let countdownTimer = null;
+
+  function tsToLocal(ts){ return new Date(Number(ts)*1000).toLocaleString(); }
+  async function fetchFNG(limit=1){
+    const url = API_BASE + '?limit='+limit+'&format=json';
+    const resp = await fetch(url); return await resp.json();
+  }
+  function setBadgeClass(label){
+    const lc=(label||'').toLowerCase();
+    classBadge.className='badge '+(lc.includes('fear')?'fear':lc.includes('greed')?'greed':'neutral');
+  }
+  function computeHighLow(arr){
+    let high={value:-1},low={value:101};
+    arr.forEach(i=>{let v=+i.value;
+      if(v>high.value)high={value:v,ts:i.timestamp};
+      if(v<low.value)low={value:v,ts:i.timestamp};
+    }); return{high,low};
+  }
+  function drawChart(arr){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    const w=canvas.width,h=canvas.height,p=28,plotW=w-p*2,plotH=h-p*2;
+    const vals=arr.map(v=>+v),max=Math.max(...vals),min=Math.min(...vals);
+    ctx.strokeStyle='rgba(255,255,255,0.05)';
+    ctx.beginPath();for(let i=0;i<=4;i++){let y=p+(plotH/4)*i;ctx.moveTo(p,y);ctx.lineTo(p+plotW,y);}ctx.stroke();
+    const pts=vals.map((v,i)=>{return{x:p+plotW*(i/Math.max(1,vals.length-1)),y:p+plotH-((v-min)/(max-min))*plotH}});
+    ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);
+    pts.forEach(pt=>ctx.lineTo(pt.x,pt.y));
+    ctx.strokeStyle='rgba(45,182,163,0.95)';ctx.lineWidth=2;ctx.stroke();
+  }
+  function renderList(arr){
+    lastList.innerHTML=arr.slice(0,40).map(i=>{
+      let d=new Date(i.timestamp*1000).toLocaleDateString();
+      return `<div class="entry"><div>${d}</div><div>${i.value} — <b>${i.value_classification}</b></div></div>`;
+    }).join('');
+  }
+  function startCountdown(s){
+    if(countdownTimer)clearInterval(countdownTimer);
+    function tick(){if(s<=0){updateCountdown.textContent='Next update: soon';clearInterval(countdownTimer);return;}
+      let h=Math.floor(s/3600),m=Math.floor((s%3600)/60);updateCountdown.textContent=`Next update in: ${h}h ${m}m`;s--;}
+    tick();countdownTimer=setInterval(tick,1000);
+  }
+  async function refresh(){
+    try{
+      refreshBtn.disabled=true;refreshBtn.textContent='Loading...';
+      let range=+rangeSelect.value||7;let json=await fetchFNG(range);let d=json.data;
+      let latest=d[0];valueDisplay.textContent=latest.value;classBadge.textContent=latest.value_classification;setBadgeClass(latest.value_classification);
+      tsDisplay.textContent='Recorded: '+tsToLocal(latest.timestamp);lastFetched.textContent='Last fetched: '+new Date().toLocaleString();
+      if(latest.time_until_update)startCountdown(+latest.time_until_update);
+      let hl=computeHighLow(d);
+      yearHighEl.textContent=`${hl.high.value} (${new Date(hl.high.ts*1000).toLocaleDateString()})`;
+      yearLowEl.textContent=`${hl.low.value} (${new Date(hl.low.ts*1000).toLocaleDateString()})`;
+      renderList(d);drawChart([...d].reverse().map(i=>i.value));chartRangeLabel.textContent=`${d.length} days`;
+    }catch(e){console.error(e);}finally{refreshBtn.disabled=false;refreshBtn.textContent='Refresh';}
+  }
+  refreshBtn.addEventListener('click',refresh);
+  rangeSelect.addEventListener('change',refresh);
+  refresh();
+</script>
+</body>
+</html>
